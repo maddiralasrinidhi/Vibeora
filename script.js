@@ -1,478 +1,438 @@
 
-const searchInput = document.getElementById("searchInput");
-const searchForm = document.getElementById("searchForm");
-const resultsContainer = document.getElementById("results");
-const favoriteResults = document.getElementById("favoriteResults");
-const recentResults = document.getElementById("recentResults");
+const SUPABASE_URL = "https://mmtrnhvrvenndzatkhkl.supabase.co/rest/v1/";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_VzCABWY9uMYYpapubsMjrw_al8cOz2G";
 
-const nowPlayingPanel = document.getElementById("nowPlayingPanel");
-const nowPlayingTitle = document.getElementById("nowPlayingTitle");
-const nowPlayingArtist = document.getElementById("nowPlayingArtist");
-const nowPlayingCover = document.getElementById("nowPlayingCover");
-const nowPlayingBackground = document.getElementById("nowPlayingBackground");
+const supabaseClient =
+  window.supabase &&
+  SUPABASE_URL !== "PASTE_YOUR_SUPABASE_PROJECT_URL_HERE"
+    ? window.supabase.createClient(
+        SUPABASE_URL,
+        SUPABASE_PUBLISHABLE_KEY
+      )
+    : null;
 
-const playerArt = document.getElementById("playerArt");
-const playerTitle = document.getElementById("playerTitle");
-const playerArtist = document.getElementById("playerArtist");
-const playerStatus = document.getElementById("playerStatus");
-
-let songs = [];
-let visibleSongs = [];
-let activeQueue = [];
-let currentIndex = -1;
-let currentFilter = "";
+let currentUser = null;
+let favorites = JSON.parse(localStorage.getItem("vibeoraFavorites") || "[]");
+let history = JSON.parse(localStorage.getItem("vibeoraHistory") || "[]");
+let currentSong = null;
 let player = null;
-let playerReady = false;
-let pendingVideoId = null;
+let currentResults = [];
+let currentIndex = 0;
 
-function readStorage(key) {
-    try {
-        const value = JSON.parse(localStorage.getItem(key) || "[]");
-        return Array.isArray(value) ? value : [];
-    } catch {
-        return [];
-    }
+const $ = (id) => document.getElementById(id);
+
+function saveLocalData() {
+  localStorage.setItem("vibeoraFavorites", JSON.stringify(favorites));
+  localStorage.setItem("vibeoraHistory", JSON.stringify(history));
 }
 
-let favorites = readStorage("vibeoraFavorites");
-let history = readStorage("vibeoraHistory");
+function showMessage(message) {
+  const el = $("accountMessage");
+  if (el) el.textContent = message;
+}
 
+function updateAccountUI() {
+  const status = $("accountStatus");
+  const signOut = $("signOutButton");
 
-// YOUTUBE PLAYER
+  if (status) {
+    status.textContent = currentUser
+      ? `Signed in as ${currentUser.email}`
+      : supabaseClient
+        ? "Not signed in"
+        : "Add your Supabase URL and Publishable key to enable accounts.";
+  }
 
-window.onYouTubeIframeAPIReady = function () {
-    player = new YT.Player("youtubePlayer", {
-        width: "100%",
-        height: "100%",
-        playerVars: {
-            autoplay: 1,
-            controls: 1,
-            rel: 0,
-            playsinline: 1
-        },
-        events: {
-            onReady: function () {
-                playerReady = true;
+  if (signOut) signOut.hidden = !currentUser;
+}
 
-                if (pendingVideoId) {
-                    player.loadVideoById(pendingVideoId);
-                    pendingVideoId = null;
-                }
-            },
+async function loadCloudData() {
+  if (!supabaseClient || !currentUser) return;
 
-            onStateChange: function (event) {
-                if (event.data === YT.PlayerState.PLAYING) {
-                    playerStatus.textContent = "Now playing";
-                    document.getElementById("playPauseButton").textContent = "Ⅱ";
-                }
+  const { data: favData, error: favError } =
+    await supabaseClient
+      .from("favourites")
+      .select("*")
+      .eq("user_id", currentUser.id);
 
-                if (event.data === YT.PlayerState.PAUSED) {
-                    playerStatus.textContent = "Paused";
-                    document.getElementById("playPauseButton").textContent = "▶";
-                }
+  if (favError) {
+    showMessage(favError.message);
+    return;
+  }
 
-                if (event.data === YT.PlayerState.ENDED) {
-                    playerStatus.textContent = "Playing next song...";
-                    playNextSong();
-                }
-            },
+  favorites = (favData || []).map(row => ({
+    videoId: row.video_id,
+    title: row.title,
+    artist: row.artist,
+    thumbnail: row.thumbnail
+  }));
 
-            onError: function () {
-                playerStatus.textContent =
-                    "This video is unavailable. Try the next song.";
-            }
-        }
+  const { data: historyData, error: historyError } =
+    await supabaseClient
+      .from("listening_history")
+      .select("*")
+      .eq("user_id", currentUser.id)
+      .order("played_at", { ascending: false });
+
+  if (historyError) {
+    showMessage(historyError.message);
+    return;
+  }
+
+  history = (historyData || []).map(row => ({
+    videoId: row.video_id,
+    title: row.title,
+    artist: row.artist,
+    thumbnail: row.thumbnail
+  }));
+
+  saveLocalData();
+  updateFavorites();
+  updateHistory();
+}
+
+async function saveFavoriteToCloud(song) {
+  if (!supabaseClient || !currentUser) return;
+
+  const { error } = await supabaseClient
+    .from("favourites")
+    .upsert({
+      user_id: currentUser.id,
+      video_id: song.videoId,
+      title: song.title,
+      artist: song.artist,
+      thumbnail: song.thumbnail
+    }, {
+      onConflict: "user_id,video_id"
     });
-};
 
+  if (error) showMessage(error.message);
+}
 
-// SEARCH
+async function removeFavoriteFromCloud(videoId) {
+  if (!supabaseClient || !currentUser) return;
 
-searchForm.addEventListener("submit", function (event) {
-    event.preventDefault();
-    currentFilter = "";
-    updateFilterButtons();
-    searchSongs(searchInput.value);
-});
+  const { error } = await supabaseClient
+    .from("favourites")
+    .delete()
+    .eq("user_id", currentUser.id)
+    .eq("video_id", videoId);
+
+  if (error) showMessage(error.message);
+}
+
+async function saveHistoryToCloud(song) {
+  if (!supabaseClient || !currentUser) return;
+
+  const { error } = await supabaseClient
+    .from("listening_history")
+    .insert({
+      user_id: currentUser.id,
+      video_id: song.videoId,
+      title: song.title,
+      artist: song.artist,
+      thumbnail: song.thumbnail
+    });
+
+  if (error) showMessage(error.message);
+}
+
+async function initializeSupabaseAuth() {
+  if (!supabaseClient) {
+    updateAccountUI();
+    return;
+  }
+
+  const { data } = await supabaseClient.auth.getSession();
+  currentUser = data.session?.user || null;
+  updateAccountUI();
+
+  if (currentUser) await loadCloudData();
+
+  supabaseClient.auth.onAuthStateChange((_event, session) => {
+    currentUser = session?.user || null;
+    updateAccountUI();
+
+    if (currentUser) {
+      setTimeout(loadCloudData, 0);
+    }
+  });
+}
+
+async function handleAccountSubmit(event) {
+  event.preventDefault();
+
+  if (!supabaseClient) {
+    showMessage("Please configure your Supabase URL and Publishable key.");
+    return;
+  }
+
+  const email = $("accountEmail")?.value.trim();
+  const password = $("accountPassword")?.value;
+  const displayName = $("displayName")?.value.trim();
+  const isSignup = $("signupMode")?.checked;
+
+  if (!email || !password) {
+    showMessage("Enter your email and password.");
+    return;
+  }
+
+  let result;
+
+  if (isSignup) {
+    result = await supabaseClient.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { display_name: displayName }
+      }
+    });
+  } else {
+    result = await supabaseClient.auth.signInWithPassword({
+      email,
+      password
+    });
+  }
+
+  if (result.error) {
+    showMessage(result.error.message);
+    return;
+  }
+
+  showMessage(
+    isSignup
+      ? "Account created. Check your email to confirm your account."
+      : "Signed in successfully."
+  );
+}
+
+async function signOut() {
+  if (!supabaseClient) return;
+
+  const { error } = await supabaseClient.auth.signOut();
+
+  if (error) {
+    showMessage(error.message);
+    return;
+  }
+
+  currentUser = null;
+  updateAccountUI();
+  showMessage("Signed out.");
+}
+
+function normalizeSong(item) {
+  return {
+    videoId: item.videoId || item.id?.videoId || item.id,
+    title: item.title || item.snippet?.title || "Unknown title",
+    artist: item.artist || item.snippet?.channelTitle || "Unknown artist",
+    thumbnail: item.thumbnail ||
+      item.snippet?.thumbnails?.medium?.url ||
+      item.snippet?.thumbnails?.default?.url ||
+      ""
+  };
+}
 
 async function searchSongs(query) {
-    if (!query.trim()) return;
+  if (!query) return;
 
-    searchInput.value = query;
-    resultsContainer.innerHTML = `
-        <div class="skeleton"></div>
-        <div class="skeleton"></div>
-        <div class="skeleton"></div>
-        <div class="skeleton"></div>
-    `;
+  const resultsElement = $("results");
+  if (resultsElement) resultsElement.textContent = "Searching...";
 
-    document.getElementById("sectionTitle").textContent = "Searching...";
-    document.getElementById("resultCount").textContent = "Finding music for you.";
-
-    try {
-        const response = await fetch(
-            `/api/search?q=${encodeURIComponent(query.trim())}`
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.error || "Search failed.");
-        }
-
-        songs = Array.isArray(data) ? data : [];
-        currentIndex = -1;
-
-        applyFilter();
-
-    } catch (error) {
-        resultsContainer.innerHTML =
-            `<p class="error-message">${escapeHTML(error.message)}</p>`;
-
-        document.getElementById("sectionTitle").textContent =
-            "Something went wrong";
-
-        document.getElementById("resultCount").textContent =
-            "Please try searching again.";
-    }
-}
-
-
-// LANGUAGE FILTER
-
-function applyFilter() {
-    if (currentFilter === "Telugu") {
-        visibleSongs = songs.filter(song =>
-            /telugu|tollywood/i.test(song.title + " " + song.artist)
-        );
-    } else if (currentFilter === "English") {
-        visibleSongs = songs.filter(song =>
-            !/telugu|tollywood/i.test(song.title + " " + song.artist)
-        );
-    } else {
-        visibleSongs = [...songs];
-    }
-
-    activeQueue = [...visibleSongs];
-
-    document.getElementById("sectionTitle").textContent =
-        currentFilter ? `${currentFilter} music` : "Made for your ears";
-
-    document.getElementById("resultCount").textContent =
-        `${visibleSongs.length} songs found`;
-
-    renderSongs(visibleSongs, resultsContainer);
-}
-
-document.querySelectorAll(".filter-chip").forEach(button => {
-    button.addEventListener("click", function () {
-        currentFilter = button.dataset.language;
-        updateFilterButtons();
-        applyFilter();
-    });
-});
-
-function updateFilterButtons() {
-    document.querySelectorAll(".filter-chip").forEach(button => {
-        button.classList.toggle(
-            "active",
-            button.dataset.language === currentFilter
-        );
-    });
-}
-
-
-// SONG CARDS
-
-function renderSongs(songList, container) {
-    if (!songList.length) {
-        container.innerHTML =
-            `<p class="empty-message">Nothing here yet. Search for some music to get started.</p>`;
-        return;
-    }
-
-    container.innerHTML = songList.map(song => {
-        const isFavorite = favorites.some(
-            item => item.videoId === song.videoId
-        );
-
-        return `
-            <article class="song-card">
-                <div class="song-art-wrap">
-                    <img
-                        class="song-art"
-                        src="${escapeHTML(song.thumbnail)}"
-                        alt="${escapeHTML(song.title)}"
-                        loading="lazy"
-                    >
-
-                    <button
-                        class="favorite-button ${isFavorite ? "is-favorite" : ""}"
-                        data-favorite="${escapeHTML(song.videoId)}"
-                        aria-label="Toggle favorite"
-                    >${isFavorite ? "♥" : "♡"}</button>
-
-                    <button
-                        class="song-play"
-                        data-play="${escapeHTML(song.videoId)}"
-                        aria-label="Play song"
-                    >▶</button>
-                </div>
-
-                <div class="song-info">
-                    <h3>${escapeHTML(song.title)}</h3>
-                    <p>${escapeHTML(song.artist)}</p>
-                </div>
-            </article>
-        `;
-    }).join("");
-}
-
-
-// CARD CLICK EVENTS
-
-document.addEventListener("click", function (event) {
-    const playButton = event.target.closest("[data-play]");
-    const favoriteButton = event.target.closest("[data-favorite]");
-
-    if (playButton) {
-        const videoId = playButton.dataset.play;
-        const source = playButton.closest(".song-grid");
-
-        let queue = songs;
-
-        if (source === favoriteResults) {
-            queue = favorites;
-        } else if (source === recentResults) {
-            queue = history;
-        } else {
-            queue = visibleSongs;
-        }
-
-        const index = queue.findIndex(song => song.videoId === videoId);
-
-        if (index !== -1) {
-            activeQueue = [...queue];
-            currentIndex = index;
-            playSong(activeQueue[currentIndex]);
-        }
-    }
-
-    if (favoriteButton) {
-        toggleFavorite(favoriteButton.dataset.favorite);
-    }
-});
-
-
-// PLAYBACK
-
-function playSong(song) {
-    if (!song) return;
-
-    nowPlayingPanel.classList.add("open");
-
-    nowPlayingTitle.textContent = song.title;
-    nowPlayingArtist.textContent = song.artist;
-    nowPlayingCover.src = song.thumbnail;
-    playerArt.src = song.thumbnail;
-
-    playerTitle.textContent = song.title;
-    playerArtist.textContent = song.artist;
-
-    nowPlayingBackground.style.backgroundImage =
-        `url("${song.thumbnail}")`;
-
-    playerStatus.textContent = "Loading song...";
-
-    document.getElementById("queueLabel").textContent =
-        `Song ${currentIndex + 1} of ${activeQueue.length} in your queue.`;
-
-    if (playerReady && player) {
-        player.loadVideoById(song.videoId);
-    } else {
-        pendingVideoId = song.videoId;
-        playerStatus.textContent = "Preparing YouTube player...";
-    }
-
-    saveToHistory(song);
-    updateHistory();
-}
-
-function playNextSong() {
-    if (!activeQueue.length || currentIndex < 0) return;
-
-    if (currentIndex < activeQueue.length - 1) {
-        currentIndex++;
-        playSong(activeQueue[currentIndex]);
-    } else {
-        playerStatus.textContent = "End of queue";
-        document.getElementById("queueLabel").textContent =
-            "You've reached the end. Search for more songs to continue.";
-    }
-}
-
-function playPreviousSong() {
-    if (!activeQueue.length || currentIndex < 0) return;
-
-    if (currentIndex > 0) {
-        currentIndex--;
-        playSong(activeQueue[currentIndex]);
-    } else if (playerReady && player) {
-        player.seekTo(0, true);
-        player.playVideo();
-    }
-}
-
-document.getElementById("nextButton").addEventListener(
-    "click",
-    playNextSong
-);
-
-document.getElementById("previousButton").addEventListener(
-    "click",
-    playPreviousSong
-);
-
-document.getElementById("playPauseButton").addEventListener("click", function () {
-    if (!playerReady || !player) return;
-
-    const state = player.getPlayerState();
-
-    if (state === YT.PlayerState.PLAYING) {
-        player.pauseVideo();
-    } else {
-        player.playVideo();
-    }
-});
-
-
-// FAVORITES
-
-function toggleFavorite(videoId) {
-    const song =
-        songs.find(item => item.videoId === videoId) ||
-        history.find(item => item.videoId === videoId) ||
-        favorites.find(item => item.videoId === videoId);
-
-    if (!song) return;
-
-    const alreadySaved = favorites.some(
-        item => item.videoId === videoId
+  try {
+    const response = await fetch(
+      `/api/search?q=${encodeURIComponent(query)}`
     );
 
-    if (alreadySaved) {
-        favorites = favorites.filter(
-            item => item.videoId !== videoId
-        );
-    } else {
-        favorites.unshift(song);
+    if (!response.ok) throw new Error("Search request failed.");
+
+    const data = await response.json();
+    currentResults = (Array.isArray(data) ? data : data.items || [])
+      .map(normalizeSong)
+      .filter(song => song.videoId);
+
+    renderResults(currentResults);
+  } catch (error) {
+    if (resultsElement) {
+      resultsElement.textContent =
+        "Could not load songs. Check that the Vibeora server is running.";
     }
+    console.error(error);
+  }
+}
 
-    localStorage.setItem(
-        "vibeoraFavorites",
-        JSON.stringify(favorites)
-    );
+function renderResults(songs) {
+  const container = $("results");
+  if (!container) return;
 
-    updateFavorites();
-    applyFilter();
+  container.innerHTML = "";
+
+  if (!songs.length) {
+    container.textContent = "No songs found.";
+    return;
+  }
+
+  songs.forEach(song => {
+    const card = createSongCard(song);
+    container.appendChild(card);
+  });
+}
+
+function createSongCard(song) {
+  const card = document.createElement("div");
+  card.className = "song-card";
+
+  const image = document.createElement("img");
+  image.src = song.thumbnail;
+  image.alt = song.title;
+
+  const title = document.createElement("h3");
+  title.textContent = song.title;
+
+  const artist = document.createElement("p");
+  artist.textContent = song.artist;
+
+  const playButton = document.createElement("button");
+  playButton.textContent = "Play";
+  playButton.addEventListener("click", () => playSong(song));
+
+  const favoriteButton = document.createElement("button");
+  favoriteButton.textContent = isFavorite(song.videoId)
+    ? "♥ Remove Favorite"
+    : "♡ Favorite";
+  favoriteButton.addEventListener("click", () => {
+    toggleFavorite(song);
+    favoriteButton.textContent = isFavorite(song.videoId)
+      ? "♥ Remove Favorite"
+      : "♡ Favorite";
+  });
+
+  card.append(image, title, artist, playButton, favoriteButton);
+  return card;
+}
+
+function isFavorite(videoId) {
+  return favorites.some(song => song.videoId === videoId);
+}
+
+async function toggleFavorite(song) {
+  if (isFavorite(song.videoId)) {
+    favorites = favorites.filter(item => item.videoId !== song.videoId);
+    await removeFavoriteFromCloud(song.videoId);
+  } else {
+    favorites.unshift(song);
+    await saveFavoriteToCloud(song);
+  }
+
+  saveLocalData();
+  updateFavorites();
 }
 
 function updateFavorites() {
-    renderSongs(favorites, favoriteResults);
+  const container = $("favoriteResults");
+  if (!container) return;
+
+  container.innerHTML = "";
+  favorites.forEach(song => {
+    container.appendChild(createSongCard(song));
+  });
 }
 
+async function saveToHistory(song) {
+  history = history.filter(item => item.videoId !== song.videoId);
+  history.unshift(song);
+  history = history.slice(0, 50);
 
-// RECENTLY PLAYED
-
-function saveToHistory(song) {
-    history = history.filter(
-        item => item.videoId !== song.videoId
-    );
-
-    history.unshift(song);
-    history = history.slice(0, 12);
-
-    localStorage.setItem(
-        "vibeoraHistory",
-        JSON.stringify(history)
-    );
+  saveLocalData();
+  updateHistory();
+  await saveHistoryToCloud(song);
 }
 
 function updateHistory() {
-    renderSongs(history, recentResults);
+  const container = $("recentResults");
+  if (!container) return;
+
+  container.innerHTML = "";
+  history.forEach(song => {
+    container.appendChild(createSongCard(song));
+  });
 }
 
-document.getElementById("clearHistory").addEventListener("click", function () {
-    history = [];
-    localStorage.removeItem("vibeoraHistory");
-    updateHistory();
-});
+function playSong(song) {
+  currentSong = song;
+  currentIndex = currentResults.findIndex(
+    item => item.videoId === song.videoId
+  );
 
+  if (player && typeof player.loadVideoById === "function") {
+    player.loadVideoById(song.videoId);
+  }
 
-// COLLECTION SEARCH
+  const title = $("playerTitle");
+  if (title) title.textContent = song.title;
 
-document.querySelectorAll("[data-query]").forEach(button => {
-    button.addEventListener("click", function () {
-        currentFilter = "";
-        updateFilterButtons();
-        searchSongs(button.dataset.query);
+  const artist = $("playerArtist");
+  if (artist) artist.textContent = song.artist;
 
-        document.getElementById("discover").scrollIntoView({
-            behavior: "smooth"
-        });
-    });
-});
-
-
-// PLAYER OPEN AND CLOSE
-
-document.getElementById("openPlayer").addEventListener("click", function () {
-    nowPlayingPanel.classList.add("open");
-});
-
-document.getElementById("closePlayer").addEventListener("click", function () {
-    nowPlayingPanel.classList.remove("open");
-});
-
-document.getElementById("exploreButton").addEventListener("click", function () {
-    document.getElementById("discover").scrollIntoView({
-        behavior: "smooth"
-    });
-});
-
-
-// SIDEBAR NAVIGATION
-
-document.querySelectorAll(".nav-link").forEach(link => {
-    link.addEventListener("click", function () {
-        document.querySelectorAll(".nav-link").forEach(item => {
-            item.classList.remove("active");
-        });
-
-        link.classList.add("active");
-    });
-});
-
-
-// SAFE TEXT FOR HTML
-
-function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, character => {
-        const entities = {
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#039;"
-        };
-
-        return entities[character];
-    });
+  saveToHistory(song);
 }
 
+function nextSong() {
+  if (!currentResults.length) return;
+  currentIndex = (currentIndex + 1) % currentResults.length;
+  playSong(currentResults[currentIndex]);
+}
 
-// INITIAL PAGE LOAD
+function previousSong() {
+  if (!currentResults.length) return;
+  currentIndex =
+    (currentIndex - 1 + currentResults.length) % currentResults.length;
+  playSong(currentResults[currentIndex]);
+}
 
-updateFavorites();
-updateHistory();
-searchSongs("popular Telugu and English songs");
+window.onYouTubeIframeAPIReady = function () {
+  const playerElement = $("youtubePlayer");
+  if (!playerElement) return;
+
+  player = new YT.Player("youtubePlayer", {
+    height: "0",
+    width: "0",
+    videoId: "",
+    playerVars: {
+      playsinline: 1
+    }
+  });
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+  const searchForm = $("searchForm");
+
+  if (searchForm) {
+    searchForm.addEventListener("submit", event => {
+      event.preventDefault();
+      searchSongs($("searchInput")?.value.trim());
+    });
+  }
+
+  const accountForm = $("accountForm");
+  if (accountForm) {
+    accountForm.addEventListener("submit", handleAccountSubmit);
+  }
+
+  const signOutButton = $("signOutButton");
+  if (signOutButton) {
+    signOutButton.addEventListener("click", signOut);
+  }
+
+  const nextButton = $("nextButton");
+  if (nextButton) nextButton.addEventListener("click", nextSong);
+
+  const previousButton = $("previousButton");
+  if (previousButton) {
+    previousButton.addEventListener("click", previousSong);
+  }
+
+  updateFavorites();
+  updateHistory();
+  initializeSupabaseAuth();
+});
