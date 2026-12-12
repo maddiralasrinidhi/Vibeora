@@ -1009,3 +1009,296 @@ a {
 @media (max-width: 370px) {
     .collection-grid { grid-template-columns: 1fr; }
 }
+/* ==========================================
+   VIBEORA ACCOUNT POPUP
+========================================== */
+
+.account-area {
+    display: flex;
+    align-items: center;
+    position: relative;
+    flex-shrink: 0;
+}
+
+.account-open-button,
+#signOutButton {
+    padding: 10px 17px;
+    border: 1px solid rgba(184, 213, 165, .35);
+    border-radius: 25px;
+    background: var(--green);
+    color: #142017;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+.account-open-button:hover,
+#signOutButton:hover {
+    background: var(--green-bright);
+    transform: translateY(-1px);
+}
+
+.account-signed-in {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.account-signed-in #accountStatus {
+    max-width: 160px;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.account-modal[aria-hidden="true"] {
+    display: none;
+}
+
+.account-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+}
+
+.account-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, .76);
+    backdrop-filter: blur(8px);
+}
+
+.account-modal-card {
+    position: relative;
+    z-index: 1;
+    width: min(100%, 420px);
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+    padding: 35px;
+    border: 1px solid rgba(184, 213, 165, .2);
+    border-radius: 19px;
+    background:
+        radial-gradient(ellipse at 90% 0%, rgba(115, 155, 100, .16), transparent 45%),
+        #121a15;
+    box-shadow: 0 25px 90px rgba(0, 0, 0, .55);
+    animation: accountPopupIn .2s ease-out;
+}
+
+@keyframes accountPopupIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.account-close {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: #19251c;
+    color: var(--text);
+    font-size: 22px;
+    cursor: pointer;
+}
+
+.account-modal-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 27px;
+    font: 800 23px Outfit, sans-serif;
+}
+
+.account-modal-brand img {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    object-fit: contain;
+}
+
+.account-modal-brand > span > span {
+    color: var(--green);
+}
+
+.account-eyebrow {
+    color: var(--green);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 2px;
+}
+
+.account-modal-card h2 {
+    margin-top: 10px;
+    font: 700 27px Outfit, sans-serif;
+    letter-spacing: -.7px;
+}
+
+.account-description {
+    margin-top: 9px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.google-login-button {
+    width: 100%;
+    min-height: 47px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 11px;
+    margin-top: 24px;
+    border: 1px solid rgba(255, 255, 255, .15);
+    border-radius: 9px;
+    background: #f5f5f2;
+    color: #20251f;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+.google-login-button:hover {
+    background: #e8eee4;
+}
+
+.google-login-button:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+.google-login-button svg {
+    width: 19px;
+    height: 19px;
+    flex-shrink: 0;
+}
+
+.account-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 23px 0;
+    color: #7e897e;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    white-space: nowrap;
+}
+
+.account-divider::before,
+.account-divider::after {
+    content: "";
+    height: 1px;
+    flex: 1;
+    background: var(--border);
+}
+
+.account-form {
+    display: grid;
+    gap: 9px;
+}
+
+.account-form label {
+    margin-top: 5px;
+    color: #c3ccc1;
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.account-form input {
+    width: 100%;
+    height: 43px;
+    padding: 0 13px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    outline: none;
+    background: #0d140f;
+    color: var(--text);
+    font-size: 12px;
+}
+
+.account-form input:focus {
+    border-color: rgba(184, 213, 165, .65);
+}
+
+.account-form input::placeholder {
+    color: #687368;
+}
+
+.account-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+    margin-top: 10px;
+}
+
+.account-actions button {
+    min-height: 41px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .2s;
+}
+
+.account-signup-button {
+    border: 0;
+    background: var(--green);
+    color: #142017;
+}
+
+.account-login-button {
+    border: 1px solid rgba(184, 213, 165, .35);
+    background: transparent;
+    color: var(--green);
+}
+
+.account-actions button:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+.account-message {
+    min-height: 17px;
+    margin-top: 13px;
+    color: var(--green);
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.account-privacy {
+    margin-top: 10px;
+    color: #748074;
+    font-size: 9px;
+    line-height: 1.6;
+    text-align: center;
+}
+
+@media (max-width: 600px) {
+    .account-area {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .account-modal-card {
+        padding: 28px 22px;
+    }
+
+    .account-signed-in {
+        max-width: 100%;
+    }
+}
