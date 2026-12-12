@@ -58,6 +58,75 @@
 </div>
 
 <div class="account-area">
+    <button type="button" id="openAccountButton" class="account-open-button">
+        Log In
+    </button>
+
+    <div class="account-signed-in" id="signedInArea" hidden>
+        <span id="accountStatus"></span>
+        <button type="button" id="signOutButton">Sign Out</button>
+    </div>
+
+    <div class="account-modal" id="accountModal" aria-hidden="true">
+        <div class="account-modal-backdrop" id="accountBackdrop"></div>
+
+        <section class="account-modal-card"
+                 role="dialog"
+                 aria-modal="true"
+                 aria-labelledby="accountModalTitle">
+
+            <button type="button" class="account-close"
+                    id="closeAccountButton" aria-label="Close">×</button>
+
+            <div class="account-modal-brand">
+                <img src="logovo.png" alt="Vibeora logo">
+                <span>vibeora<span>.</span></span>
+            </div>
+
+            <p class="account-eyebrow">YOUR MUSIC. YOUR VIBE.</p>
+            <h2 id="accountModalTitle">Welcome to Vibeora</h2>
+            <p class="account-description">
+                Sign in to keep your favourite music and listening history.
+            </p>
+
+            <button type="button" id="googleLoginButton"
+                    class="google-login-button">
+                <svg viewBox="0 0 48 48" aria-hidden="true">
+                    <path fill="#EA4335" d="M24 9.5c3.5 0 6.3 1.2 8.4 3.2l6.2-6.2C34.8 2.9 29.8 1 24 1 15 1 7.3 6.2 3.5 13.8l7.2 5.6C12.5 13.7 17.7 9.5 24 9.5z"/>
+                    <path fill="#4285F4" d="M46.1 24.5c0-1.6-.2-3.2-.5-4.7H24v9h12.4c-.6 3-2.3 5.5-4.8 7.2l7.4 5.7c4.4-4.1 7.1-10.1 7.1-17.2z"/>
+                    <path fill="#FBBC05" d="M10.7 28.6c-.6-1.4-.9-3-.9-4.6s.3-3.2.9-4.6l-7.2-5.6C1.9 17.1 1 20.4 1 24s.9 6.9 2.5 10.2l7.2-5.6z"/>
+                    <path fill="#34A853" d="M24 47c5.8 0 10.7-1.9 14.3-5.3l-7.4-5.7c-2 1.3-4.1 2-6.9 2-6.3 0-11.5-4.2-13.3-9.9l-7.2 5.6C7.3 41.8 15 47 24 47z"/>
+                </svg>
+                Continue with Google
+            </button>
+
+            <div class="account-divider"><span>OR CONTINUE WITH EMAIL</span></div>
+
+            <form id="accountForm" class="account-form">
+                <label for="accountEmail">Email address</label>
+                <input type="email" id="accountEmail"
+                       placeholder="you@example.com" required>
+
+                <label for="accountPassword">Password</label>
+                <input type="password" id="accountPassword"
+                       placeholder="At least 8 characters"
+                       minlength="8" required>
+
+                <div class="account-actions">
+                    <button type="submit" id="signupMode"
+                            class="account-signup-button">Create account</button>
+                    <button type="button" id="loginButton"
+                            class="account-login-button">Log In</button>
+                </div>
+            </form>
+
+            <p id="accountMessage" class="account-message" aria-live="polite"></p>
+            <p class="account-privacy">
+                Your saved music stays connected to your account.
+            </p>
+        </section>
+    </div>
+</div>
     <form id="accountForm">
         <input
             type="email"
