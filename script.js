@@ -24,13 +24,8 @@ const supabaseClient =
 
 let currentUser = null;
 
-let favorites = JSON.parse(
-  localStorage.getItem("vibeoraFavorites") || "[]"
-);
-
-let history = JSON.parse(
-  localStorage.getItem("vibeoraHistory") || "[]"
-);
+let favorites = [];
+let history = [];
 
 let currentSong = null;
 let player = null;
@@ -41,24 +36,67 @@ const $ = (id) => document.getElementById(id);
 
 
 // ==========================================
-// LOCAL STORAGE
+// ACCOUNT-SPECIFIC LOCAL STORAGE
 // ==========================================
 
-function saveLocalData() {
-  localStorage.setItem(
-    "vibeoraFavorites",
-    JSON.stringify(favorites)
+function getStorageKey(type) {
+  const owner = currentUser
+    ? `user_${currentUser.id}`
+    : "guest";
+
+  return `vibeora_${owner}_${type}`;
+}
+
+
+function readStoredArray(key) {
+  try {
+    const value = JSON.parse(
+      localStorage.getItem(key) || "[]"
+    );
+
+    return Array.isArray(value) ? value : [];
+
+  } catch (error) {
+    console.error("Could not read local data:", error);
+    return [];
+  }
+}
+
+
+function loadLocalData() {
+  favorites = readStoredArray(
+    getStorageKey("favorites")
   );
 
-  localStorage.setItem(
-    "vibeoraHistory",
-    JSON.stringify(history)
+  history = readStoredArray(
+    getStorageKey("history")
   );
+
+  updateFavorites();
+  updateHistory();
+}
+
+
+function saveLocalData() {
+  try {
+    localStorage.setItem(
+      getStorageKey("favorites"),
+      JSON.stringify(favorites)
+    );
+
+    localStorage.setItem(
+      getStorageKey("history"),
+      JSON.stringify(history)
+    );
+
+  } catch (error) {
+    console.error("Could not save local data:", error);
+  }
 }
 
 
 // ==========================================
-// ACCOUNT UI
+// ACCOUNT POPUP UI
 // ==========================================
 
 function showMessage(message) {
@@ -69,26 +107,79 @@ function showMessage(message) {
   }
 }
 
+
+function openAccountPopup() {
+  if (currentUser) return;
+
+  const modal = $("accountModal");
+
+  if (!modal) return;
+
+  modal.setAttribute("aria-hidden", "false");
+  document.body.style.overflow = "hidden";
+
+  showMessage("");
+}
+
+
+function closeAccountPopup() {
+  const modal = $("accountModal");
+
+  if (!modal) return;
+
+  modal.setAttribute("aria-hidden", "true");
+  document.body.style.overflow = "";
+}
+
+
 function updateAccountUI() {
+  const openButton = $("openAccountButton");
+  const signedInArea = $("signedInArea");
   const status = $("accountStatus");
-  const signOut = $("signOutButton");
+  const signOutButton = $("signOutButton");
+
+  if (openButton) {
+    openButton.hidden = !!currentUser;
+  }
+
+  if (signedInArea) {
+    signedInArea.hidden = !currentUser;
+  }
 
   if (status) {
     status.textContent = currentUser
-      ? `Signed in as ${currentUser.email}`
-      : supabaseClient
-        ? "Not signed in"
-        : "Supabase could not be initialized. Check the library and configuration.";
+      ? currentUser.email || "Signed in"
+      : "";
   }
 
-  if (signOut) {
-    signOut.hidden = !currentUser;
+  if (signOutButton) {
+    signOutButton.hidden = !currentUser;
   }
 
-  const accountForm = $("accountForm");
+  if (currentUser) {
+    closeAccountPopup();
+  }
+}
 
-  if (accountForm) {
-    accountForm.hidden = !!currentUser;
+
+// ==========================================
+// ACTIVATE USER AND LOAD THEIR DATA
+// ==========================================
+
+function activateUser(user) {
+  const previousUserId = currentUser?.id || null;
+  const nextUserId = user?.id || null;
+
+  currentUser = user || null;
+
+  updateAccountUI();
+
+  if (previousUserId !== nextUserId) {
+    loadLocalData();
+
+    if (currentUser) {
+      loadCloudData();
+    }
   }
 }
 
@@ -100,36 +191,53 @@ function updateAccountUI() {
 async function loadCloudData() {
   if (!supabaseClient || !currentUser) return;
 
+  const userId = currentUser.id;
+
   try {
-    const { data: favData, error: favError } =
-      await supabaseClient
-        .from("favourites")
-        .select("*")
-        .eq("user_id", currentUser.id);
+    const {
+      data: favData,
+      error: favError
+    } = await supabaseClient
+      .from("favourites")
+      .select("*")
+      .eq("user_id", userId);
 
     if (favError) {
-      showMessage("Favorites error: " + favError.message);
+      if (currentUser?.id === userId) {
+        showMessage("Favorites error: " + favError.message);
+      }
+
       return;
     }
 
-    favorites = (favData || []).map(row => ({
+    const newFavorites = (favData || []).map(row => ({
       videoId: row.video_id,
       title: row.title,
       artist: row.artist,
       thumbnail: row.thumbnail
     }));
 
-    const { data: historyData, error: historyError } =
-      await supabaseClient
-        .from("listening_history")
-        .select("*")
-        .eq("user_id", currentUser.id)
-        .order("played_at", { ascending: false });
+    const {
+      data: historyData,
+      error: historyError
+    } = await supabaseClient
+      .from("listening_history")
+      .select("*")
+      .eq("user_id", userId)
+      .order("played_at", { ascending: false });
 
     if (historyError) {
-      showMessage("History error: " + historyError.message);
+      if (currentUser?.id === userId) {
+        showMessage("History error: " + historyError.message);
+      }
+
       return;
     }
+
+    // Do not apply results if the user has switched accounts.
+    if (currentUser?.id !== userId) return;
+
+    favorites = newFavorites;
 
     history = (historyData || []).map(row => ({
       videoId: row.video_id,
@@ -139,12 +247,16 @@ async function loadCloudData() {
     }));
 
     saveLocalData();
+
     updateFavorites();
     updateHistory();
 
   } catch (error) {
     console.error("Cloud data error:", error);
-    showMessage("Could not load your saved music.");
+
+    if (currentUser?.id === userId) {
+      showMessage("Could not load your saved music.");
+    }
   }
 }
 
@@ -156,10 +268,12 @@ async function loadCloudData() {
 async function saveFavoriteToCloud(song) {
   if (!supabaseClient || !currentUser) return;
 
+  const userId = currentUser.id;
+
   const { error } = await supabaseClient
     .from("favourites")
     .upsert({
-      user_id: currentUser.id,
+      user_id: userId,
       video_id: song.videoId,
       title: song.title,
       artist: song.artist,
@@ -168,7 +282,7 @@ async function saveFavoriteToCloud(song) {
       onConflict: "user_id,video_id"
     });
 
-  if (error) {
+  if (error && currentUser?.id === userId) {
     showMessage(error.message);
   }
 }
@@ -177,13 +291,15 @@ async function saveFavoriteToCloud(song) {
 async function removeFavoriteFromCloud(videoId) {
   if (!supabaseClient || !currentUser) return;
 
+  const userId = currentUser.id;
+
   const { error } = await supabaseClient
     .from("favourites")
     .delete()
-    .eq("user_id", currentUser.id)
+    .eq("user_id", userId)
     .eq("video_id", videoId);
 
-  if (error) {
+  if (error && currentUser?.id === userId) {
     showMessage(error.message);
   }
 }
@@ -196,17 +312,19 @@ async function removeFavoriteFromCloud(videoId) {
 async function saveHistoryToCloud(song) {
   if (!supabaseClient || !currentUser) return;
 
+  const userId = currentUser.id;
+
   const { error } = await supabaseClient
     .from("listening_history")
     .insert({
-      user_id: currentUser.id,
+      user_id: userId,
       video_id: song.videoId,
       title: song.title,
       artist: song.artist,
       thumbnail: song.thumbnail
     });
 
-  if (error) {
+  if (error && currentUser?.id === userId) {
     showMessage(error.message);
   }
 }
@@ -219,53 +337,42 @@ async function saveHistoryToCloud(song) {
 async function initializeSupabaseAuth() {
   if (!supabaseClient) {
     updateAccountUI();
+
     showMessage(
       "Supabase is unavailable. Check that its CDN library is loaded."
     );
+
     return;
   }
 
   try {
-    const { data, error } =
-      await supabaseClient.auth.getSession();
+    const {
+      data,
+      error
+    } = await supabaseClient.auth.getSession();
 
     if (error) {
       showMessage(error.message);
       return;
     }
 
-    currentUser = data.session?.user || null;
-
-    updateAccountUI();
-
-    if (currentUser) {
-      await loadCloudData();
-    }
+    activateUser(data.session?.user || null);
 
     supabaseClient.auth.onAuthStateChange(
       (_event, session) => {
-        currentUser = session?.user || null;
-
-        updateAccountUI();
-
-        if (currentUser) {
-          setTimeout(() => {
-            loadCloudData();
-          }, 0);
-        } else {
-          favorites = [];
-          history = [];
-
-          saveLocalData();
-          updateFavorites();
-          updateHistory();
-        }
+        activateUser(session?.user || null);
       }
     );
 
   } catch (error) {
-    console.error("Authentication initialization error:", error);
-    showMessage("Could not initialize account authentication.");
+    console.error(
+      "Authentication initialization error:",
+      error
+    );
+
+    showMessage(
+      "Could not initialize account authentication."
+    );
   }
 }
 
@@ -291,7 +398,10 @@ async function handleAccountSubmit(event) {
   }
 
   if (password.length < 8) {
-    showMessage("Your password must contain at least 8 characters.");
+    showMessage(
+      "Your password must contain at least 8 characters."
+    );
+
     return;
   }
 
@@ -303,14 +413,16 @@ async function handleAccountSubmit(event) {
   }
 
   try {
-    const { data, error } =
-      await supabaseClient.auth.signUp({
-        email,
-        password,
-        options: {
-          emailRedirectTo: window.location.origin
-        }
-      });
+    const {
+      data,
+      error
+    } = await supabaseClient.auth.signUp({
+      email,
+      password,
+      options: {
+        emailRedirectTo: window.location.origin
+      }
+    });
 
     if (error) {
       showMessage(error.message);
@@ -318,12 +430,10 @@ async function handleAccountSubmit(event) {
     }
 
     if (data.session) {
-      currentUser = data.session.user;
-      updateAccountUI();
-
-      await loadCloudData();
+      activateUser(data.session.user);
 
       showMessage("Account created successfully!");
+
     } else {
       showMessage(
         "Account created! Please check your email and confirm your account before logging in."
@@ -332,7 +442,10 @@ async function handleAccountSubmit(event) {
 
   } catch (error) {
     console.error("Sign-up error:", error);
-    showMessage("Something went wrong during sign-up.");
+
+    showMessage(
+      "Something went wrong during sign-up."
+    );
 
   } finally {
     if (signupButton) {
@@ -369,33 +482,89 @@ async function handleLogin() {
   }
 
   try {
-    const { data, error } =
-      await supabaseClient.auth.signInWithPassword({
-        email,
-        password
-      });
+    const {
+      data,
+      error
+    } = await supabaseClient.auth.signInWithPassword({
+      email,
+      password
+    });
 
     if (error) {
       showMessage(error.message);
       return;
     }
 
-    currentUser = data.user;
-
-    updateAccountUI();
-
-    await loadCloudData();
+    activateUser(data.user);
 
     showMessage("Logged in successfully!");
 
   } catch (error) {
     console.error("Login error:", error);
-    showMessage("Something went wrong during login.");
+
+    showMessage(
+      "Something went wrong during login."
+    );
 
   } finally {
     if (loginButton) {
       loginButton.disabled = false;
       loginButton.textContent = "Log In";
+    }
+  }
+}
+
+
+// ==========================================
+// GOOGLE SIGN IN
+// ==========================================
+
+async function handleGoogleLogin() {
+  if (!supabaseClient) {
+    showMessage("Supabase is not configured correctly.");
+    return;
+  }
+
+  const googleButton = $("googleLoginButton");
+
+  if (googleButton) {
+    googleButton.disabled = true;
+    googleButton.textContent = "Connecting to Google...";
+  }
+
+  try {
+    const { error } =
+      await supabaseClient.auth.signInWithOAuth({
+        provider: "google",
+
+        options: {
+          redirectTo: window.location.origin,
+
+          queryParams: {
+            prompt: "select_account"
+          }
+        }
+      });
+
+    if (error) {
+      showMessage(error.message);
+
+      if (googleButton) {
+        googleButton.disabled = false;
+        googleButton.textContent = "Continue with Google";
+      }
+    }
+
+  } catch (error) {
+    console.error("Google login error:", error);
+
+    showMessage(
+      "Could not connect to Google. Please try again."
+    );
+
+    if (googleButton) {
+      googleButton.disabled = false;
+      googleButton.textContent = "Continue with Google";
     }
   }
 }
@@ -415,8 +584,7 @@ async function signOut() {
     return;
   }
 
-  currentUser = null;
-  updateAccountUI();
+  activateUser(null);
 
   showMessage("Signed out successfully.");
 }
@@ -513,6 +681,7 @@ function renderResults(songs) {
 
   songs.forEach(song => {
     const card = createSongCard(song);
+
     container.appendChild(card);
   });
 }
@@ -524,19 +693,24 @@ function renderResults(songs) {
 
 function createSongCard(song) {
   const card = document.createElement("div");
+
   card.className = "song-card";
 
   const image = document.createElement("img");
+
   image.src = song.thumbnail;
   image.alt = song.title;
 
   const title = document.createElement("h3");
+
   title.textContent = song.title;
 
   const artist = document.createElement("p");
+
   artist.textContent = song.artist;
 
   const playButton = document.createElement("button");
+
   playButton.textContent = "Play";
 
   playButton.addEventListener("click", () => {
@@ -586,16 +760,21 @@ async function toggleFavorite(song) {
       item => item.videoId !== song.videoId
     );
 
+    saveLocalData();
+
+    updateFavorites();
+
     await removeFavoriteFromCloud(song.videoId);
 
   } else {
     favorites.unshift(song);
 
+    saveLocalData();
+
+    updateFavorites();
+
     await saveFavoriteToCloud(song);
   }
-
-  saveLocalData();
-  updateFavorites();
 }
 
 
@@ -607,7 +786,9 @@ function updateFavorites() {
   container.innerHTML = "";
 
   if (!favorites.length) {
-    container.textContent = "Your favorite songs will appear here.";
+    container.textContent =
+      "Your favorite songs will appear here.";
+
     return;
   }
 
@@ -627,9 +808,11 @@ async function saveToHistory(song) {
   );
 
   history.unshift(song);
+
   history = history.slice(0, 50);
 
   saveLocalData();
+
   updateHistory();
 
   await saveHistoryToCloud(song);
@@ -644,7 +827,9 @@ function updateHistory() {
   container.innerHTML = "";
 
   if (!history.length) {
-    container.textContent = "Your listening history will appear here.";
+    container.textContent =
+      "Your listening history will appear here.";
+
     return;
   }
 
@@ -722,6 +907,7 @@ window.onYouTubeIframeAPIReady = function () {
     height: "0",
     width: "0",
     videoId: "",
+
     playerVars: {
       playsinline: 1
     }
@@ -735,7 +921,16 @@ window.onYouTubeIframeAPIReady = function () {
 
 document.addEventListener("DOMContentLoaded", () => {
 
-  // Search form
+  // Load guest data first.
+  loadLocalData();
+
+  updateAccountUI();
+
+
+  // ========================================
+  // SEARCH FORM
+  // ========================================
+
   const searchForm = $("searchForm");
 
   if (searchForm) {
@@ -749,7 +944,36 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
 
-  // Sign-up form
+  // ========================================
+  // ACCOUNT POPUP
+  // ========================================
+
+  $("openAccountButton")?.addEventListener(
+    "click",
+    openAccountPopup
+  );
+
+  $("closeAccountButton")?.addEventListener(
+    "click",
+    closeAccountPopup
+  );
+
+  $("accountBackdrop")?.addEventListener(
+    "click",
+    closeAccountPopup
+  );
+
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      closeAccountPopup();
+    }
+  });
+
+
+  // ========================================
+  // SIGN-UP FORM
+  // ========================================
+
   const accountForm = $("accountForm");
 
   if (accountForm) {
@@ -760,7 +984,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
 
-  // Login button
+  // ========================================
+  // LOGIN BUTTON
+  // ========================================
+
   const loginButton = $("loginButton");
 
   if (loginButton) {
@@ -771,7 +998,20 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
 
-  // Sign-out button
+  // ========================================
+  // GOOGLE LOGIN BUTTON
+  // ========================================
+
+  $("googleLoginButton")?.addEventListener(
+    "click",
+    handleGoogleLogin
+  );
+
+
+  // ========================================
+  // SIGN-OUT BUTTON
+  // ========================================
+
   const signOutButton = $("signOutButton");
 
   if (signOutButton) {
@@ -782,7 +1022,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
 
-  // Next song
+  // ========================================
+  // NEXT SONG
+  // ========================================
+
   const nextButton = $("nextButton");
 
   if (nextButton) {
@@ -793,7 +1036,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
 
-  // Previous song
+  // ========================================
+  // PREVIOUS SONG
+  // ========================================
+
   const previousButton = $("previousButton");
 
   if (previousButton) {
@@ -804,11 +1050,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
 
-  // Initial display
-  updateFavorites();
-  updateHistory();
+  // ========================================
+  // INITIALIZE SUPABASE
+  // ========================================
 
-  // Initialize Supabase
   initializeSupabaseAuth();
 
 });
