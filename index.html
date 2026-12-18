@@ -1,0 +1,215 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="icon" type="image/png" href="logovo.png">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vibeora — Discover Your Sound</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app-shell">
+    <aside class="sidebar">
+        <a class="brand" href="#home">
+           <span class="brand-icon">
+    <img src="logovo.png" alt="Vibeora logo">
+</span>
+            <span>vibeora<span class="brand-dot">.</span></span>
+        </a>
+
+        <p class="side-heading">MENU</p>
+        <nav class="main-nav">
+            <a class="nav-link active" href="#home"><span>⌂</span> Discover</a>
+            <a class="nav-link" href="#collections"><span>▦</span> Collections</a>
+            <a class="nav-link" href="#favorites"><span>♡</span> Favorites</a>
+            <a class="nav-link" href="#recentSection"><span>◷</span> Recently Played</a>
+        </nav>
+
+        <p class="side-heading collection-heading">YOUR COLLECTIONS</p>
+        <div class="side-collections">
+            <button class="side-collection" data-query="Telugu melody songs">Telugu Melodies</button>
+            <button class="side-collection" data-query="English chill songs">Chill Vibes</button>
+            <button class="side-collection" data-query="Telugu trending songs">Trending Telugu</button>
+        </div>
+
+        <div class="sidebar-bottom">
+            <div class="sidebar-note">
+                <span>♫</span>
+                <p>Your music.<br><strong>Your vibe.</strong></p>
+            </div>
+            <small>VIBEORA · LOCAL EDITION</small>
+        </div>
+    </aside>
+
+    <main class="main-content" id="home">
+        <header class="topbar">
+            <div class="mobile-brand">vibeora<span>.</span></div>
+            <form class="search-box" id="searchForm">
+                <span class="search-icon">⌕</span>
+                <input id="searchInput" type="search" placeholder="Search songs, artists and music..." autocomplete="off">
+                <button type="submit">Search</button>
+            </form>
+            <div class="topbar-caption"><span class="status-dot"></span> Discover music</div>
+        </header>
+
+        <section class="hero">
+            <div class="hero-copy">
+                <span class="eyebrow">YOUR SOUND. YOUR WORLD.</span>
+                <h1>Find your next<br><span>favorite sound.</span></h1>
+                <p>Discover Telugu and English music, explore new sounds and make every moment yours.</p>
+                <button class="primary-button" id="exploreButton">Explore music <span>↗</span></button>
+            </div>
+            <div class="hero-visual" aria-hidden="true">
+                <div class="hero-ring ring-one"></div>
+                <div class="hero-ring ring-two"></div>
+                <div class="vinyl-disc"><div class="vinyl-label">V</div></div>
+                <span class="hero-note">♫</span>
+                <span class="hero-tag">MADE FOR MUSIC</span>
+            </div>
+            <span class="hero-index">01 / DISCOVER</span>
+        </section>
+
+        <section class="content-section" id="collections">
+            <div class="section-heading">
+                <div>
+                    <span class="eyebrow">EXPLORE BY MOOD</span>
+                    <h2>Find your vibe</h2>
+                </div>
+            </div>
+
+            <div class="collection-grid">
+                <button class="collection-card collection-green" data-query="Telugu hit songs">
+                    <span class="collection-number">01</span>
+                    <span class="collection-art">♫</span>
+                    <span class="collection-title">Telugu Hits</span>
+                    <span class="collection-subtitle">The sounds you love</span>
+                    <span class="collection-arrow">↗</span>
+                </button>
+                <button class="collection-card collection-gold" data-query="English popular songs">
+                    <span class="collection-number">02</span>
+                    <span class="collection-art">✳</span>
+                    <span class="collection-title">English Mix</span>
+                    <span class="collection-subtitle">International favorites</span>
+                    <span class="collection-arrow">↗</span>
+                </button>
+                <button class="collection-card collection-blue" data-query="chill relaxing music">
+                    <span class="collection-number">03</span>
+                    <span class="collection-art">☾</span>
+                    <span class="collection-title">Chill Vibes</span>
+                    <span class="collection-subtitle">Slow down and relax</span>
+                    <span class="collection-arrow">↗</span>
+                </button>
+                <button class="collection-card collection-rust" data-query="trending Indian songs">
+                    <span class="collection-number">04</span>
+                    <span class="collection-art">✦</span>
+                    <span class="collection-title">Trending</span>
+                    <span class="collection-subtitle">What's playing now</span>
+                    <span class="collection-arrow">↗</span>
+                </button>
+            </div>
+        </section>
+
+        <section class="content-section" id="discover">
+            <div class="section-heading music-heading">
+                <div>
+                    <span class="eyebrow">YOUR DAILY SOUNDTRACK</span>
+                    <h2 id="sectionTitle">Made for your ears</h2>
+                    <p class="section-subtitle" id="resultCount">Discover something new today.</p>
+                </div>
+                <div class="filter-group">
+                    <button class="filter-chip active" data-language="">All</button>
+                    <button class="filter-chip" data-language="Telugu">Telugu</button>
+                    <button class="filter-chip" data-language="English">English</button>
+                </div>
+            </div>
+            <div class="song-grid" id="results">
+                <p class="empty-message">Loading music...</p>
+            </div>
+        </section>
+
+        <section class="content-section" id="favorites">
+            <div class="section-heading">
+                <div>
+                    <span class="eyebrow">SAVED BY YOU</span>
+                    <h2>Your favorites</h2>
+                    <p class="section-subtitle">Songs worth keeping close.</p>
+                </div>
+            </div>
+            <div class="song-grid" id="favoriteResults">
+                <p class="empty-message">Your favorite songs will appear here.</p>
+            </div>
+        </section>
+
+        <section class="content-section" id="recentSection">
+            <div class="section-heading">
+                <div>
+                    <span class="eyebrow">BACK FOR MORE</span>
+                    <h2>Recently played</h2>
+                    <p class="section-subtitle">Pick up where you left off.</p>
+                </div>
+                <button class="text-button" id="clearHistory">Clear history</button>
+            </div>
+            <div class="song-grid" id="recentResults">
+                <p class="empty-message">Your listening history will appear here.</p>
+            </div>
+        </section>
+
+        <footer class="footer">
+            <a href="#home" class="footer-brand">vibeora<span>.</span></a>
+            <p>Made for the love of music.</p>
+            <span>© 2026 VIBEORA</span>
+        </footer>
+    </main>
+</div>
+
+<section class="player-overlay" id="nowPlayingPanel" aria-label="Music player">
+    <div class="player-backdrop" id="nowPlayingBackground"></div>
+    <div class="player-inner">
+        <div class="player-header">
+            <div>
+                <span class="eyebrow">NOW PLAYING</span>
+                <h2>Your current soundtrack</h2>
+            </div>
+            <button class="close-player" id="closePlayer" aria-label="Close player">×</button>
+        </div>
+
+        <div class="player-layout">
+            <div class="youtube-frame">
+                <div id="youtubePlayer"></div>
+            </div>
+            <aside class="player-info">
+                <img id="nowPlayingCover" src="" alt="Current song artwork">
+                <h3 id="nowPlayingTitle">Choose a song</h3>
+                <p id="nowPlayingArtist">Your music starts here.</p>
+                <span class="player-status" id="playerStatus">Ready to play</span>
+                <div class="queue-controls">
+                    <button id="previousButton" aria-label="Previous song">|◀</button>
+                    <button id="playPauseButton" aria-label="Play or pause">Ⅱ</button>
+                    <button id="nextButton" aria-label="Next song">▶|</button>
+                </div>
+                <p class="queue-label" id="queueLabel">Your search results form the playback queue.</p>
+            </aside>
+        </div>
+    </div>
+</section>
+
+<div class="bottom-player">
+    <div class="bottom-song">
+        <img id="playerArt" src="" alt="">
+        <div class="bottom-song-text">
+            <strong id="playerTitle">Nothing playing</strong>
+            <span id="playerArtist">Choose a song to begin</span>
+        </div>
+    </div>
+    <button class="open-player-button" id="openPlayer">Open player ↗</button>
+    <span class="bottom-label">VIBEORA PLAYER</span>
+</div>
+
+<script src="https://www.youtube.com/iframe_api"></script>
+<script src="script.js"></script>
+</body>
+</html>
